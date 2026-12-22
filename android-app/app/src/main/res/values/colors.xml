@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Primary Colours -->
+    <color name="turquoise">#20B2AA</color>
+    <color name="dark_turquoise">#006D6F</color>
+    <color name="light_turquoise">#B2EBE7</color>
+
+    <!-- Background Colours -->
+    <color name="warm_cream">#FFF8EE</color>
+    <color name="white">#FFFFFF</color>
+
+    <!-- Accent Colours -->
+    <color name="soft_orange">#FFAA65</color>
+
+    <!-- Text Colours -->
+    <color name="dark_charcoal">#203838</color>
+    <color name="text_secondary">#526868</color>
+
+    <!-- Map Marker Colours -->
+    <color name="needs_help">#DC3545</color>
+    <color name="feeding_spot">#E99B16</color>
+    <color name="up_for_adoption">#845EC2</color>
+
+    <!-- General Colours -->
+    <color name="black">#000000</color>
+    <color name="divider">#E0E8E6</color>
+    <color name="success">#2E7D32</color>
+    <color name="error">#C62828</color>
+
+    <!-- Dark Mode Colours -->
+    <color name="dark_background">#102524</color>
+    <color name="dark_surface">#193532</color>
+    <color name="dark_surface_variant">#254642</color>
+    <color name="dark_text_primary">#F5FAF9</color>
+    <color name="dark_text_secondary">#B4CFCA</color>
+    <color name="dark_error">#FFB4AB</color>
+</resources>

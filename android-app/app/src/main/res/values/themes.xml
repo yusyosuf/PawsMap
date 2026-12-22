@@ -1,0 +1,67 @@
+<resources>
+
+    <style name="Base.Theme.PawsMap"
+        parent="Theme.Material3.DayNight.NoActionBar">
+
+        <!-- Primary Colours -->
+        <item name="colorPrimary">@color/dark_turquoise</item>
+        <item name="colorOnPrimary">@color/white</item>
+
+        <item name="colorPrimaryContainer">@color/light_turquoise</item>
+        <item name="colorOnPrimaryContainer">@color/dark_charcoal</item>
+
+        <!-- Secondary Colours -->
+        <item name="colorSecondary">@color/turquoise</item>
+        <item name="colorOnSecondary">@color/dark_charcoal</item>
+
+        <!-- Accent Colours -->
+        <item name="colorTertiary">@color/soft_orange</item>
+        <item name="colorOnTertiary">@color/dark_charcoal</item>
+
+        <!-- Background -->
+        <item name="android:colorBackground">@color/warm_cream</item>
+        <item name="android:windowBackground">@color/warm_cream</item>
+        <item name="colorOnBackground">@color/dark_charcoal</item>
+
+        <!-- Surface and Cards -->
+        <item name="colorSurface">@color/white</item>
+        <item name="colorOnSurface">@color/dark_charcoal</item>
+
+        <item name="colorSurfaceVariant">@color/light_turquoise</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+
+        <!-- Error Colours -->
+        <item name="colorError">@color/error</item>
+        <item name="colorOnError">@color/white</item>
+
+        <!-- Text Colours -->
+        <item name="android:textColorPrimary">@color/dark_charcoal</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+
+        <!-- Status Bar -->
+        <item name="android:windowLightStatusBar">true</item>
+
+        <!-- Global Typography -->
+        <item name="android:fontFamily">@font/nunito_regular</item>
+        <item name="fontFamily">@font/nunito_regular</item>
+    </style>
+
+    <style name="Theme.PawsMap" parent="Base.Theme.PawsMap" />
+
+    <!-- PawsMap Splash Screen -->
+    <style name="Theme.PawsMap.Starting" parent="Theme.SplashScreen">
+
+        <item name="windowSplashScreenBackground">
+            @color/warm_cream
+        </item>
+
+        <item name="windowSplashScreenAnimatedIcon">
+            @drawable/splash_logo
+        </item>
+
+        <item name="postSplashScreenTheme">
+            @style/Theme.PawsMap
+        </item>
+
+    </style>
+</resources>

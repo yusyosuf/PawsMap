@@ -1,0 +1,22 @@
+<resources>
+
+    <string name="app_name">PawsMap</string>
+    <string name="app_tagline">Every Paw Matters</string>
+
+    <!-- Navigation -->
+    <string name="nav_map">Map</string>
+    <string name="nav_report">Report</string>
+    <string name="nav_about">About</string>
+
+    <!-- Report Categories -->
+    <string name="needs_help">Needs Help</string>
+    <string name="feeding_spot">Feeding Spot</string>
+    <string name="up_for_adoption">Up for Adoption</string>
+
+    <!-- Buttons -->
+    <string name="report_animal">Report an Animal</string>
+    <string name="submit_report">Submit Report</string>
+    <string name="cancel">Cancel</string>
+    <string name="refresh">Refresh</string>
+
+</resources>
