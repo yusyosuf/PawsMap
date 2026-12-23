@@ -26,10 +26,19 @@ import com.google.android.gms.maps.OnMapReadyCallback;
 import com.google.android.gms.maps.SupportMapFragment;
 import com.google.android.gms.maps.model.LatLng;
 
+import android.view.View;
+import android.widget.LinearLayout;
+
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import android.content.Intent;
+
+
 public class MainActivity extends AppCompatActivity
         implements OnMapReadyCallback {
 
     private GoogleMap googleMap;
+    private BottomSheetBehavior<LinearLayout> bottomSheetBehavior;
+    private LinearLayout bottomSheet;
 
     private FusedLocationProviderClient fusedLocationClient;
 
@@ -84,6 +93,21 @@ public class MainActivity extends AppCompatActivity
 
         setContentView(R.layout.activity_main);
 
+        // Open Report Animal Form
+        findViewById(R.id.btnReportAnimal).setOnClickListener(v -> {
+
+            Intent intent = new Intent(
+                    MainActivity.this,
+                    ReportActivity.class
+            );
+
+            startActivity(intent);
+
+        });
+
+        // Initialise draggable bottom sheet
+        setupBottomSheet();
+
         // Initialise location services
         fusedLocationClient =
                 LocationServices.getFusedLocationProviderClient(this);
@@ -122,12 +146,14 @@ public class MainActivity extends AppCompatActivity
     public void onMapReady(@NonNull GoogleMap map) {
 
         googleMap = map;
+        // Adjust map for bottom sheet
+        bottomSheet.post(this::updateMapPadding);
 
         // Default map type
         googleMap.setMapType(GoogleMap.MAP_TYPE_NORMAL);
 
         // Map controls
-        googleMap.getUiSettings().setZoomControlsEnabled(true);
+        googleMap.getUiSettings().setZoomControlsEnabled(false);
         googleMap.getUiSettings().setCompassEnabled(true);
         googleMap.getUiSettings().setMapToolbarEnabled(false);
 
@@ -255,5 +281,80 @@ public class MainActivity extends AppCompatActivity
                     Toast.LENGTH_SHORT
             ).show();
         }
+    }
+
+    // Configure draggable bottom sheet
+    private void setupBottomSheet() {
+
+        bottomSheet = findViewById(R.id.bottomSheet);
+
+        bottomSheetBehavior =
+                BottomSheetBehavior.from(bottomSheet);
+
+        // Allow dragging
+        bottomSheetBehavior.setDraggable(true);
+
+        // Prevent complete dismissal
+        bottomSheetBehavior.setHideable(false);
+
+        // Enable half-expanded state
+        bottomSheetBehavior.setFitToContents(false);
+
+        // Initial visible height
+        bottomSheetBehavior.setHalfExpandedRatio(0.45f);
+
+        bottomSheetBehavior.setState(
+                BottomSheetBehavior.STATE_HALF_EXPANDED
+        );
+
+        // Update map when bottom sheet moves
+        bottomSheetBehavior.addBottomSheetCallback(
+                new BottomSheetBehavior.BottomSheetCallback() {
+
+                    @Override
+                    public void onStateChanged(
+                            @NonNull View sheet,
+                            int newState
+                    ) {
+                        updateMapPadding();
+                    }
+
+                    @Override
+                    public void onSlide(
+                            @NonNull View sheet,
+                            float slideOffset
+                    ) {
+                        updateMapPadding();
+                    }
+                }
+        );
+
+        bottomSheet.post(this::updateMapPadding);
+    }
+
+    // Keep map controls above the bottom sheet
+    private void updateMapPadding() {
+
+        if (googleMap == null || bottomSheet == null) {
+            return;
+        }
+
+        View mapContainer = findViewById(R.id.mapContainer);
+
+        int containerHeight = mapContainer.getHeight();
+
+        if (containerHeight <= 0) {
+            return;
+        }
+
+        int visibleSheetHeight =
+                containerHeight - bottomSheet.getTop();
+
+        int bottomPadding = Math.max(
+                0,
+                Math.min(visibleSheetHeight, containerHeight - 1)
+        );
+
+        googleMap.setPadding(0, 0, 0, bottomPadding);
     }
 }

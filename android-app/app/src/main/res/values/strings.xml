@@ -19,4 +19,47 @@
     <string name="cancel">Cancel</string>
     <string name="refresh">Refresh</string>
 
+    <!-- Homepage -->
+    <string name="nearby_reports">Nearby Reports</string>
+    <string name="current_location">Current Location</string>
+    <string name="detecting_location">Detecting location…</string>
+    <string name="location_unavailable">Location unavailable</string>
+
+    <!-- Map Controls -->
+    <string name="refresh_reports">Refresh reports</string>
+    <string name="filter_reports">Filter reports</string>
+    <string name="about_pawsmap">About PawsMap</string>
+    <string name="my_location">My location</string>
+
+    <!-- Report List -->
+    <string name="all_categories">All Categories</string>
+    <string name="no_reports">No nearby reports found</string>
+    <string name="loading_reports">Loading reports…</string>
+    <string name="view_report">View report details</string>
+    <string name="load_reports_failed">Unable to load reports</string>
+    <string name="retry">Retry</string>
+
+    <!-- Report Animal Form -->
+    <string name="report_title">Report an Animal</string>
+    <string name="report_subtitle">Help us make a difference for stray animals.</string>
+
+    <string name="your_name">Your Name</string>
+    <string name="enter_name">Enter your name</string>
+
+    <string name="report_category">Report Category</string>
+    <string name="select_category">Select one category</string>
+
+    <string name="needs_help_desc">Injured, sick or trapped animal</string>
+    <string name="feeding_spot_desc">Regular feeding location</string>
+    <string name="adoption_desc">Animal looking for a home</string>
+
+    <string name="description_title">Description</string>
+    <string name="description_hint">Describe the animal, colour, condition and other details…</string>
+
+    <string name="report_location">Report Location</string>
+    <string name="location_note">Your current location will be used for this report.</string>
+
+    <string name="back">Go back</string>
+    <string name="submitting">Submitting report…</string>
+
 </resources>

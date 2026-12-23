@@ -35,4 +35,27 @@
     <color name="dark_text_primary">#F5FAF9</color>
     <color name="dark_text_secondary">#B4CFCA</color>
     <color name="dark_error">#FFB4AB</color>
+
+    <!-- Homepage Header -->
+    <color name="header_background">#006D6F</color>
+    <color name="header_text">#FFFFFF</color>
+
+    <!-- Bottom Sheet -->
+    <color name="sheet_background">#FFF8EE</color>
+    <color name="sheet_handle">#B8B8B8</color>
+    <color name="sheet_divider">#E4DDD4</color>
+
+    <!-- Category Icon Backgrounds -->
+    <color name="needs_help_bg">#FFE0E0</color>
+    <color name="feeding_spot_bg">#FFF0CE</color>
+    <color name="adoption_bg">#EFE0FF</color>
+
+    <!-- Category Icon Colours -->
+    <color name="needs_help_icon">#D32F2F</color>
+    <color name="feeding_spot_icon">#B77900</color>
+    <color name="adoption_icon">#8438B8</color>
+
+    <!-- Report Button -->
+    <color name="report_button">#FFAA65</color>
+    <color name="report_button_text">#203838</color>
 </resources>
