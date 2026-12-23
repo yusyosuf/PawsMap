@@ -1,53 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
+
+<FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:gravity="center"
-    android:background="?android:attr/colorBackground">
+    android:background="?android:attr/colorBackground"
+    tools:context=".MainActivity">
 
-    <!-- PawsMap Logo -->
-    <ImageView
-        android:layout_width="120dp"
-        android:layout_height="120dp"
-        android:layout_marginBottom="16dp"
-        android:src="@drawable/pawsmap_logo"
-        android:scaleType="fitCenter"
-        android:contentDescription="@string/app_name" />
+    <!-- Google Maps -->
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/map"
+        android:name="com.google.android.gms.maps.SupportMapFragment"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
 
-    <!-- App Name -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/app_name"
-        android:textSize="42sp"
-        app:fontFamily="@font/nunito_extrabold"
-        android:textColor="?attr/colorPrimary" />
-
-    <!-- Tagline -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="@string/app_tagline"
-        android:textSize="16sp"
-        app:fontFamily="@font/nunito_regular"
-        android:textColor="?attr/colorOnSurfaceVariant" />
-
-    <!-- Report Button -->
-    <com.google.android.material.button.MaterialButton
-        android:layout_width="wrap_content"
-        android:layout_height="56dp"
-        android:layout_marginTop="32dp"
-        android:paddingHorizontal="32dp"
-        android:text="@string/report_animal"
-        android:textAllCaps="false"
-        android:textSize="16sp"
-        app:fontFamily="@font/nunito_semibold"
-        android:backgroundTint="?attr/colorTertiary"
-        android:textColor="?attr/colorOnTertiary" />
-
-</LinearLayout>
+</FrameLayout>

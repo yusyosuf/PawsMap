@@ -1,5 +1,17 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
+}
+
+// Load local properties
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.inputStream().use {
+        localProperties.load(it)
+    }
 }
 
 android {
@@ -16,6 +28,10 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Google Maps API Key
+        manifestPlaceholders["MAPS_API_KEY"] =
+            localProperties.getProperty("MAPS_API_KEY", "")
     }
 
     buildTypes {
@@ -33,6 +49,7 @@ android {
 }
 
 dependencies {
+
     implementation(libs.activity.ktx)
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)
@@ -40,6 +57,12 @@ dependencies {
 
     // Splash Screen
     implementation("androidx.core:core-splashscreen:1.2.0")
+
+    // Google Maps SDK
+    implementation(libs.play.services.maps)
+
+    // GPS and Location Services
+    implementation("com.google.android.gms:play-services-location:21.4.0")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.espresso.core)

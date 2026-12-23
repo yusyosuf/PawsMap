@@ -1,27 +1,73 @@
 package com.ict602.pawsmap;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.view.animation.DecelerateInterpolator;
+import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
-public class MainActivity extends AppCompatActivity {
+import com.google.android.gms.location.FusedLocationProviderClient;
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.Priority;
+import com.google.android.gms.maps.CameraUpdateFactory;
+import com.google.android.gms.maps.GoogleMap;
+import com.google.android.gms.maps.OnMapReadyCallback;
+import com.google.android.gms.maps.SupportMapFragment;
+import com.google.android.gms.maps.model.LatLng;
+
+public class MainActivity extends AppCompatActivity
+        implements OnMapReadyCallback {
+
+    private GoogleMap googleMap;
+
+    private FusedLocationProviderClient fusedLocationClient;
+
+    // Default camera location: UiTM Shah Alam
+    private static final LatLng DEFAULT_LOCATION =
+            new LatLng(3.0699, 101.5037);
+
+    private static final float DEFAULT_ZOOM = 15f;
+
+    // Request location permissions
+    private final ActivityResultLauncher<String[]> locationPermissionLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.RequestMultiplePermissions(),
+                    result -> {
+
+                        if (hasLocationPermission()) {
+                            enableUserLocation();
+                        } else {
+
+                            Toast.makeText(
+                                    this,
+                                    "Location permission denied. You can still explore the map.",
+                                    Toast.LENGTH_LONG
+                            ).show();
+                        }
+                    }
+            );
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
 
-        // Install Splash Screen
+        // Splash Screen
         SplashScreen splashScreen =
                 SplashScreen.installSplashScreen(this);
 
         super.onCreate(savedInstanceState);
 
-        // Smooth fade-out animation
+        // Splash screen fade-out animation
         splashScreen.setOnExitAnimationListener(provider -> {
 
             provider.getView()
@@ -37,6 +83,10 @@ public class MainActivity extends AppCompatActivity {
         EdgeToEdge.enable(this);
 
         setContentView(R.layout.activity_main);
+
+        // Initialise location services
+        fusedLocationClient =
+                LocationServices.getFusedLocationProviderClient(this);
 
         // Handle system bars
         ViewCompat.setOnApplyWindowInsetsListener(
@@ -57,5 +107,153 @@ public class MainActivity extends AppCompatActivity {
                     return insets;
                 }
         );
+
+        // Initialise Google Maps
+        SupportMapFragment mapFragment =
+                (SupportMapFragment) getSupportFragmentManager()
+                        .findFragmentById(R.id.map);
+
+        if (mapFragment != null) {
+            mapFragment.getMapAsync(this);
+        }
+    }
+
+    @Override
+    public void onMapReady(@NonNull GoogleMap map) {
+
+        googleMap = map;
+
+        // Default map type
+        googleMap.setMapType(GoogleMap.MAP_TYPE_NORMAL);
+
+        // Map controls
+        googleMap.getUiSettings().setZoomControlsEnabled(true);
+        googleMap.getUiSettings().setCompassEnabled(true);
+        googleMap.getUiSettings().setMapToolbarEnabled(false);
+
+        // Display default location first
+        googleMap.moveCamera(
+                CameraUpdateFactory.newLatLngZoom(
+                        DEFAULT_LOCATION,
+                        DEFAULT_ZOOM
+                )
+        );
+
+        // Check location permission
+        if (hasLocationPermission()) {
+            enableUserLocation();
+        } else {
+            requestLocationPermission();
+        }
+    }
+
+    // Check whether location permission is granted
+    private boolean hasLocationPermission() {
+
+        return ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+                ||
+
+                ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    // Request precise and approximate location permissions
+    private void requestLocationPermission() {
+
+        locationPermissionLauncher.launch(
+                new String[]{
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                }
+        );
+    }
+
+    // Enable blue location dot and location button
+    private void enableUserLocation() {
+
+        if (googleMap == null || !hasLocationPermission()) {
+            return;
+        }
+
+        try {
+
+            googleMap.setMyLocationEnabled(true);
+
+            googleMap.getUiSettings()
+                    .setMyLocationButtonEnabled(true);
+
+            getCurrentLocation();
+
+        } catch (SecurityException e) {
+
+            Toast.makeText(
+                    this,
+                    "Location permission is required.",
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
+    }
+
+    // Retrieve current user location
+    private void getCurrentLocation() {
+
+        if (!hasLocationPermission()) {
+            return;
+        }
+
+        try {
+
+            fusedLocationClient.getCurrentLocation(
+                    Priority.PRIORITY_HIGH_ACCURACY,
+                    null
+            ).addOnSuccessListener(this, location -> {
+
+                if (location != null && googleMap != null) {
+
+                    LatLng currentLocation = new LatLng(
+                            location.getLatitude(),
+                            location.getLongitude()
+                    );
+
+                    // Animate camera to current location
+                    googleMap.animateCamera(
+                            CameraUpdateFactory.newLatLngZoom(
+                                    currentLocation,
+                                    17f
+                            )
+                    );
+
+                } else {
+
+                    Toast.makeText(
+                            this,
+                            "Location unavailable. Please check your GPS.",
+                            Toast.LENGTH_LONG
+                    ).show();
+                }
+
+            }).addOnFailureListener(this, e -> {
+
+                Toast.makeText(
+                        this,
+                        "Unable to retrieve current location.",
+                        Toast.LENGTH_LONG
+                ).show();
+            });
+
+        } catch (SecurityException e) {
+
+            Toast.makeText(
+                    this,
+                    "Location access denied.",
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
     }
 }
