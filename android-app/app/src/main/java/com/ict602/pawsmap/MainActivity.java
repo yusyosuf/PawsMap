@@ -1,6 +1,18 @@
 package com.ict602.pawsmap;
 
 import android.Manifest;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import android.location.Address;
+import android.location.Geocoder;
+import android.os.Build;
+import android.os.Looper;
+import android.text.TextUtils;
+import com.google.android.gms.location.LocationRequest;
+import com.google.android.gms.location.LocationCallback;
+import com.google.android.gms.location.LocationResult;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.io.IOException;
 import android.location.Location;
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
@@ -59,6 +71,7 @@ import java.util.TimeZone;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
+import android.widget.RadioButton;
 
 public class MainActivity extends AppCompatActivity
         implements OnMapReadyCallback {
@@ -109,6 +122,7 @@ public class MainActivity extends AppCompatActivity
                         if (hasLocationPermission()) {
                             enableUserLocation();
                         } else {
+                            clearLocation("Location off · Tap to allow");
                             Toast.makeText(
                                     this,
                                     "Location permission denied. You can still explore the map.",
@@ -141,6 +155,11 @@ public class MainActivity extends AppCompatActivity
         EdgeToEdge.enable(this);
 
         setContentView(R.layout.activity_main);
+        locationLabel = findViewById(R.id.tvCurrentLocation);
+        locationLabel.setMaxLines(1);
+        locationLabel.setEllipsize(TextUtils.TruncateAt.END);
+        locationLabel.setText("Detecting location…");
+        locationLabel.setOnClickListener(v -> retryLocation());
         // Initialise Laravel REST API
         apiService = ApiClient.getClient()
                 .create(ApiService.class);
@@ -165,6 +184,17 @@ public class MainActivity extends AppCompatActivity
 
         // Initialise draggable bottom sheet
         setupBottomSheet();
+        // Open About PawsMap
+        findViewById(R.id.btnAbout)
+                .setOnClickListener(v -> {
+
+                    Intent intent = new Intent(
+                            MainActivity.this,
+                            AboutActivity.class
+                    );
+
+                    startActivity(intent);
+                });
         setupNearby(savedInstanceState);
 
         // Initialise location services
@@ -203,6 +233,11 @@ public class MainActivity extends AppCompatActivity
     @Override
     public void onMapReady(@NonNull GoogleMap map) {
         googleMap = map;
+        googleMap.setOnCameraMoveStartedListener(reason -> {
+            if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) {
+                centerNextFix = false;
+            }
+        });
         // Adjust map for bottom sheet
         bottomSheet.post(this::updateMapPadding);
 
@@ -219,7 +254,7 @@ public class MainActivity extends AppCompatActivity
         });
 
         // Map controls
-        googleMap.getUiSettings().setZoomControlsEnabled(false);
+        googleMap.getUiSettings().setZoomControlsEnabled(true);
         googleMap.getUiSettings().setCompassEnabled(true);
         googleMap.getUiSettings().setMapToolbarEnabled(false);
 
@@ -267,79 +302,157 @@ public class MainActivity extends AppCompatActivity
         );
     }
 
-    // Enable blue location dot and location button
-    private void enableUserLocation() {
-        if (googleMap == null || !hasLocationPermission()) {
-            return;
+    private TextView locationLabel;
+    private Location userLocation;
+    private boolean screenActive;
+    private boolean centerNextFix = true;
+    private int lookupVersion;
+    private LocationCallback activeCallback;
+    private final ExecutorService geocodeWorker = Executors.newSingleThreadExecutor();
+
+    private final Runnable noFix = () -> {
+        if (screenActive && userLocation == null) {
+            locationLabel.setText("Location unavailable · Tap to retry");
         }
+    };
 
-        try {
-            googleMap.setMyLocationEnabled(true);
+    @Override
+    protected void onStart() {
+        super.onStart();
+        screenActive = true;
+        if (googleMap != null) enableUserLocation();
+    }
 
-            googleMap.getUiSettings()
-                    .setMyLocationButtonEnabled(true);
+    @Override
+    protected void onStop() {
+        screenActive = false;
+        stopTracking();
+        super.onStop();
+    }
 
-            getCurrentLocation();
-
-        } catch (SecurityException e) {
-            Toast.makeText(
-                    this,
-                    "Location permission is required.",
-                    Toast.LENGTH_SHORT
-            ).show();
+    private void stopTracking() {
+        lookupVersion++;
+        locationLabel.removeCallbacks(noFix);
+        if (activeCallback != null) {
+            fusedLocationClient.removeLocationUpdates(activeCallback);
+            activeCallback = null;
         }
     }
 
-    // Retrieve current user location
-    private void getCurrentLocation() {
+    private void retryLocation() {
+        if (googleMap == null) return;
         if (!hasLocationPermission()) {
+            requestLocationPermission();
             return;
         }
+        stopTracking();
+        centerNextFix = true;
+        enableUserLocation();
+    }
 
-        try {
-            fusedLocationClient.getCurrentLocation(
-                    Priority.PRIORITY_HIGH_ACCURACY,
-                    null
-            ).addOnSuccessListener(this, location -> {
-                if (location != null && googleMap != null) {
-                    LatLng currentLocation = new LatLng(
-                            location.getLatitude(),
-                            location.getLongitude()
-                    );
-
-                    userLocation = location;
-                    renderNearby();
-                    // Animate camera to current location
-                    googleMap.animateCamera(
-                            CameraUpdateFactory.newLatLngZoom(
-                                    currentLocation,
-                                    17f
-                            )
-                    );
-
-                } else {
-                    Toast.makeText(
-                            this,
-                            "Location unavailable. Please check your GPS.",
-                            Toast.LENGTH_LONG
-                    ).show();
-                }
-
-            }).addOnFailureListener(this, e -> {
-                Toast.makeText(
-                        this,
-                        "Unable to retrieve current location.",
-                        Toast.LENGTH_LONG
-                ).show();
-            });
-
-        } catch (SecurityException e) {
-            Toast.makeText(
-                    this,
-                    "Location access denied.",
-                    Toast.LENGTH_SHORT
-            ).show();
+    private void enableUserLocation() {
+        if (!screenActive || googleMap == null || activeCallback != null) return;
+        if (!hasLocationPermission()) {
+            clearLocation("Location off · Tap to allow");
+            return;
         }
+        clearLocation("Detecting location…");
+        locationLabel.postDelayed(noFix, 15000L);
+        try {
+            googleMap.setMyLocationEnabled(true);
+            googleMap.getUiSettings().setMyLocationButtonEnabled(true);
+            LocationRequest request = new LocationRequest.Builder(
+                    Priority.PRIORITY_HIGH_ACCURACY, 15000L)
+                    .setMinUpdateIntervalMillis(5000L)
+                    .setMinUpdateDistanceMeters(25f)
+                    .setMaxUpdateAgeMillis(10000L)
+                    .build();
+            LocationCallback callback = new LocationCallback() {
+                @Override public void onLocationResult(@NonNull LocationResult result) {
+                    Location fix = result.getLastLocation();
+                    if (this != activeCallback || !screenActive || fix == null) return;
+                    locationLabel.removeCallbacks(noFix);
+                    userLocation = fix;
+                    renderNearby(false);
+                    resolveLabel(fix);
+                    if (centerNextFix) {
+                        centerNextFix = false;
+                        googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(
+                                new LatLng(fix.getLatitude(), fix.getLongitude()), 17f));
+                    }
+                }
+            };
+            activeCallback = callback;
+            fusedLocationClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
+                    .addOnFailureListener(error -> {
+                        if (activeCallback != callback) return;
+                        stopTracking();
+                        clearLocation("Location unavailable · Tap to retry");
+                    });
+        } catch (SecurityException denied) {
+            stopTracking();
+            clearLocation("Location off · Tap to allow");
+        }
+    }
+
+    private void clearLocation(String message) {
+        locationLabel.setText(message);
+        if (userLocation != null) {
+            userLocation = null;
+            renderNearby(false);
+        }
+    }
+
+    private void resolveLabel(Location fix) {
+        final int version = ++lookupVersion;
+        double lat = fix.getLatitude(), lng = fix.getLongitude();
+        // Show coordinates until a usable place name arrives.
+        locationLabel.setText(String.format(Locale.US, "%.5f, %.5f", lat, lng));
+        try {
+            if (!Geocoder.isPresent()) return;
+            Geocoder coder = new Geocoder(getApplicationContext(), Locale.getDefault());
+            if (Build.VERSION.SDK_INT >= 33) {
+                coder.getFromLocation(lat, lng, 1, addresses -> applyAddress(version, addresses));
+            } else {
+                geocodeWorker.execute(() -> resolveLegacy(coder, lat, lng, version));
+            }
+        } catch (RuntimeException unavailable) {
+            // The coordinates remain visible when the provider is unavailable.
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void resolveLegacy(Geocoder coder, double lat, double lng, int version) {
+        try {
+            applyAddress(version, coder.getFromLocation(lat, lng, 1));
+        } catch (IOException | RuntimeException unavailable) {
+            // Keep the coordinates if the geocoder cannot provide an address.
+        }
+    }
+
+    private void applyAddress(int version, List<Address> addresses) {
+        if (addresses == null || addresses.isEmpty() || addresses.get(0) == null) return;
+        Address address = addresses.get(0);
+        String city = firstName(address.getLocality(), address.getSubAdminArea(),
+                address.getSubLocality(), address.getThoroughfare());
+        String region = firstName(address.getAdminArea(), address.getCountryName());
+        String place = city.isEmpty() ? region : city;
+        if (!region.isEmpty() && !city.isEmpty() && !city.equalsIgnoreCase(region)) {
+            place += ", " + region;
+        }
+        final String label = place;
+        runOnUiThread(() -> {
+            if (screenActive && version == lookupVersion && !label.isEmpty()) {
+                locationLabel.setText(label);
+            }
+        });
+    }
+
+    private static String firstName(String... names) {
+        for (String name : names) {
+            if (name != null && !name.trim().isEmpty()) return name.trim();
+        }
+        return "";
     }
 
     // Configure draggable bottom sheet
@@ -485,16 +598,68 @@ public class MainActivity extends AppCompatActivity
                 });
     }
 
+    private static void styleCategory(String category, ImageView symbol, TextView heading) {
+        int icon = R.drawable.ic_location;
+        int color = 0xFF006D6D;
+        if ("Needs Help".equals(category)) {
+            icon = R.drawable.ic_needs_help;
+            color = 0xFFC62828;
+        } else if ("Feeding Spot".equals(category)) {
+            icon = R.drawable.ic_feeding_spot;
+            color = 0xFF996000;
+        } else if ("Up for Adoption".equals(category)) {
+            icon = R.drawable.ic_adoption;
+            color = 0xFF7B30A4;
+        }
+        symbol.setImageResource(icon);
+        symbol.setColorFilter(color);
+        heading.setTextColor(color);
+    }
+
+    private BottomSheetDialog details;
+
     private void showReportDetails(Report report) {
-        String message = displayText(report.getDescription())
-                + "\n\nReported by: " + displayText(report.getUsername())
-                + "\nReported on: " + formatDate(report.getCreatedAt())
-                + "\n\nLocation: " + displayText(report.getLocation());
-        new AlertDialog.Builder(this)
-                .setTitle(displayText(report.getCategory()))
-                .setMessage(message)
-                .setPositiveButton(android.R.string.ok, null)
-                .show();
+        if (isFinishing() || isDestroyed() || details != null) return;
+        BottomSheetDialog dialog = new BottomSheetDialog(this);
+        View panel = getLayoutInflater().inflate(R.layout.sheet_paws_details, null);
+        dialog.setContentView(panel);
+        details = dialog;
+        TextView heading = panel.findViewById(R.id.pawsDetailTitle);
+        heading.setText(displayText(report.getCategory()));
+        styleCategory(report.getCategory(), panel.findViewById(R.id.pawsDetailIcon), heading);
+        TextView description = panel.findViewById(R.id.pawsDetailDescription);
+        description.setText(displayText(report.getDescription()));
+        TextView address = panel.findViewById(R.id.pawsDetailAddress);
+        address.setText(displayText(report.getLocation()));
+        TextView author = panel.findViewById(R.id.pawsDetailAuthor);
+        author.setText(displayText(report.getUsername()));
+        TextView date = panel.findViewById(R.id.pawsDetailDate);
+        date.setText(formatDate(report.getCreatedAt()));
+        TextView distance = panel.findViewById(R.id.pawsDetailDistance);
+        Float meters = distances.get(report);
+        if (meters == null) {
+            distance.setVisibility(View.GONE);
+        } else {
+            distance.setText(meters < 1000 ? Math.round(meters) + " m away"
+                    : String.format(Locale.getDefault(), "%.1f km away", meters / 1000f));
+        }
+        panel.findViewById(R.id.pawsDetailClose).setOnClickListener(v -> dialog.dismiss());
+        panel.findViewById(R.id.pawsDetailMap).setOnClickListener(v -> {
+            dialog.dismiss();
+            centerNextFix = false;
+            bottomSheetBehavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
+            LatLng point = new LatLng(report.getLatitude(), report.getLongitude());
+            googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(point, 18f));
+        });
+        dialog.setOnDismissListener(d -> {
+            if (details == dialog) details = null;
+        });
+        dialog.setOnShowListener(d -> {
+            View sheet = (View) panel.getParent();
+            sheet.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        });
+        dialog.show();
     }
 
     private static String displayText(String text) {
@@ -593,11 +758,12 @@ public class MainActivity extends AppCompatActivity
             reportsCall.cancel();
         }
 
+        if (details != null) details.dismiss();
+        geocodeWorker.shutdownNow();
         super.onDestroy();
     }
     private final String[] categories = {"All categories", "Needs Help", "Feeding Spot", "Up for Adoption"};
     private int filterIndex;
-    private Location userLocation;
     private boolean reportsLoaded;
     private RecyclerView nearby;
     private final List<Report> visibleReports = new ArrayList<>();
@@ -605,26 +771,167 @@ public class MainActivity extends AppCompatActivity
     private final NearbyAdapter adapter = new NearbyAdapter();
 
     private void setupNearby(Bundle state) {
+
         nearby = findViewById(R.id.rvNearbyReports);
-        nearby.setLayoutManager(new LinearLayoutManager(this));
+
+        nearby.setLayoutManager(
+                new LinearLayoutManager(this)
+        );
+
         nearby.setAdapter(adapter);
         nearby.setVisibility(View.GONE);
-        if (state != null) filterIndex = state.getInt("category", 0);
+
+        if (state != null) {
+            filterIndex = state.getInt("category", 0);
+        }
+
         View filter = findViewById(R.id.btnFilter);
-        filter.setContentDescription("Filter reports: " + categories[filterIndex]);
+
+        filter.setContentDescription(
+                "Filter reports: " + categories[filterIndex]
+        );
+
         filter.setSelected(filterIndex != 0);
-        filter.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("Filter reports")
-                .setSingleChoiceItems(categories, filterIndex, (dialog, index) -> {
-                    filterIndex = index;
-                    filter.setSelected(index != 0);
-                    filter.setContentDescription("Filter reports: " + categories[index]);
-                    dialog.dismiss();
-                    renderNearby();
-                    nearby.scrollToPosition(0);
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show());
+
+        filter.setOnClickListener(v -> showFilterBottomSheet());
+    }
+
+    private void showFilterBottomSheet() {
+
+        BottomSheetDialog dialog =
+                new BottomSheetDialog(this);
+
+        View panel = getLayoutInflater().inflate(
+                R.layout.sheet_filter_reports,
+                null
+        );
+
+        dialog.setContentView(panel);
+
+        LinearLayout container =
+                panel.findViewById(R.id.filterOptionsContainer);
+
+        panel.findViewById(R.id.btnCloseFilter)
+                .setOnClickListener(v -> dialog.dismiss());
+
+        for (int i = 0; i < categories.length; i++) {
+
+            final int index = i;
+
+            View item = getLayoutInflater().inflate(
+                    R.layout.item_filter_category,
+                    container,
+                    false
+            );
+
+            ImageView icon =
+                    item.findViewById(R.id.ivFilterIcon);
+
+            TextView title =
+                    item.findViewById(R.id.tvFilterCategory);
+
+            TextView count =
+                    item.findViewById(R.id.tvFilterCount);
+
+            RadioButton radio =
+                    item.findViewById(R.id.rbFilterSelected);
+
+            // Category name
+            title.setText(categories[index]);
+
+            // Category icon and colour
+            if (index == 0) {
+
+                icon.setImageResource(R.drawable.ic_filter);
+                icon.setColorFilter(0xFF006D6D);
+                title.setTextColor(0xFF006D6D);
+
+            } else {
+
+                styleCategory(
+                        categories[index],
+                        icon,
+                        title
+                );
+            }
+
+            // Count reports by category
+            int total = 0;
+
+            for (Report report : reportList) {
+
+                if (report == null) {
+                    continue;
+                }
+
+                if (index == 0 ||
+                        categories[index].equals(
+                                report.getCategory()
+                        )) {
+
+                    total++;
+                }
+            }
+
+            count.setText(String.valueOf(total));
+
+            // Highlight selected category
+            boolean selected = index == filterIndex;
+
+            radio.setChecked(selected);
+            item.setSelected(selected);
+
+            if (selected) {
+
+                item.setBackgroundResource(
+                        R.drawable.bg_category_selected
+                );
+
+            } else {
+
+                item.setBackgroundResource(
+                        R.drawable.bg_form_card
+                );
+            }
+
+            // Apply selected filter
+            item.setOnClickListener(v -> {
+
+                filterIndex = index;
+
+                View filter = findViewById(R.id.btnFilter);
+
+                filter.setSelected(index != 0);
+
+                filter.setContentDescription(
+                        "Filter reports: " + categories[index]
+                );
+
+                renderNearby();
+
+                nearby.scrollToPosition(0);
+
+                dialog.dismiss();
+            });
+
+            container.addView(item);
+        }
+
+        // Rounded background and expanded state
+        dialog.setOnShowListener(d -> {
+
+            View sheet = (View) panel.getParent();
+
+            sheet.setBackgroundColor(
+                    android.graphics.Color.TRANSPARENT
+            );
+
+            dialog.getBehavior().setState(
+                    BottomSheetBehavior.STATE_EXPANDED
+            );
+        });
+
+        dialog.show();
     }
 
     @Override
@@ -634,6 +941,10 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void renderNearby() {
+        renderNearby(true);
+    }
+
+    private void renderNearby(boolean updateMarkers) {
         if (!reportsLoaded || googleMap == null) return;
         visibleReports.clear();
         distances.clear();
@@ -655,7 +966,7 @@ public class MainActivity extends AppCompatActivity
         if (userLocation != null) {
             visibleReports.sort((a, b) -> Float.compare(distances.get(a), distances.get(b)));
         }
-        displayReportMarkers();
+        if (updateMarkers) displayReportMarkers();
         adapter.notifyDataSetChanged();
         boolean empty = visibleReports.isEmpty();
         nearby.setVisibility(empty ? View.GONE : View.VISIBLE);
@@ -665,6 +976,7 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void focusReport(Report report) {
+        centerNextFix = false;
         bottomSheetBehavior.setState(BottomSheetBehavior.STATE_HALF_EXPANDED);
         LatLng point = new LatLng(report.getLatitude(), report.getLongitude());
         googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(point, 18f));
@@ -698,21 +1010,7 @@ public class MainActivity extends AppCompatActivity
             Report report = visibleReports.get(position);
             String category = report.getCategory();
             holder.category.setText(displayText(category));
-            int icon = R.drawable.ic_location;
-            int color = 0xFF006D6D;
-            if ("Needs Help".equals(category)) {
-                icon = R.drawable.ic_needs_help;
-                color = 0xFFC62828;
-            } else if ("Feeding Spot".equals(category)) {
-                icon = R.drawable.ic_feeding_spot;
-                color = 0xFF996000;
-            } else if ("Up for Adoption".equals(category)) {
-                icon = R.drawable.ic_adoption;
-                color = 0xFF7B30A4;
-            }
-            holder.icon.setImageResource(icon);
-            holder.icon.setColorFilter(color);
-            holder.category.setTextColor(color);
+            styleCategory(category, holder.icon, holder.category);
             Float meters = distances.get(report);
             holder.distance.setVisibility(meters == null ? View.GONE : View.VISIBLE);
             if (meters != null) {
