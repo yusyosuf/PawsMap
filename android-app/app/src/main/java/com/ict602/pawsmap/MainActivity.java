@@ -73,9 +73,18 @@ import retrofit2.Callback;
 import retrofit2.Response;
 import android.widget.RadioButton;
 
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.widget.ScrollView;
+
+import java.util.LinkedHashMap;
+
 public class MainActivity extends AppCompatActivity
         implements OnMapReadyCallback {
     private GoogleMap googleMap;
+    // Group reports with identical GPS coordinates
+    private final Map<LatLng, List<Report>> groupedReports =
+            new LinkedHashMap<>();
     // Laravel API
     private ApiService apiService;
 
@@ -244,15 +253,37 @@ public class MainActivity extends AppCompatActivity
         // Default map type
         googleMap.setMapType(GoogleMap.MAP_TYPE_NORMAL);
 
+// Handle single and multiple reports
         googleMap.setOnMarkerClickListener(marker -> {
+
             Object tag = marker.getTag();
-            if (!(tag instanceof Report)) {
+
+            if (!(tag instanceof LatLng)) {
                 return false;
             }
-            showReportDetails((Report) tag);
+
+            List<Report> reports =
+                    groupedReports.get((LatLng) tag);
+
+            if (reports == null || reports.isEmpty()) {
+                return false;
+            }
+
+            // Single report
+            if (reports.size() == 1) {
+
+                showReportDetails(reports.get(0));
+
+            } else {
+
+                // Multiple reports at the same location
+                showLocationReports(
+                        new ArrayList<>(reports)
+                );
+            }
+
             return true;
         });
-
         // Map controls
         googleMap.getUiSettings().setZoomControlsEnabled(true);
         googleMap.getUiSettings().setCompassEnabled(true);
@@ -720,31 +751,70 @@ public class MainActivity extends AppCompatActivity
 
     // Display animal reports on Google Maps
     private void displayReportMarkers() {
+
         if (googleMap == null) {
             return;
         }
 
-        // Remove previous report markers
+        // Remove existing report markers
         for (Marker marker : reportMarkers) {
             marker.remove();
         }
 
         reportMarkers.clear();
+        groupedReports.clear();
 
-        // Display downloaded reports
+        // Group visible reports by GPS coordinates
         for (Report report : visibleReports) {
-            if (report == null) continue;
-            Double lat = report.getLatitude();
-            Double lng = report.getLongitude();
-            if (lat == null || lng == null || !Double.isFinite(lat) || !Double.isFinite(lng)
-                    || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
-            LatLng reportLocation = new LatLng(lat, lng);
 
-            String category = report.getCategory();
+            if (report == null) {
+                continue;
+            }
 
+            LatLng location = new LatLng(
+                    report.getLatitude(),
+                    report.getLongitude()
+            );
+
+            groupedReports
+                    .computeIfAbsent(
+                            location,
+                            key -> new ArrayList<>()
+                    )
+                    .add(report);
+        }
+
+        // Create one marker for each unique location
+        for (Map.Entry<LatLng, List<Report>> entry
+                : groupedReports.entrySet()) {
+
+            LatLng location = entry.getKey();
+
+            List<Report> reports = entry.getValue();
+
+            if (reports.isEmpty()) {
+                continue;
+            }
+
+            Report firstReport = reports.get(0);
+
+            String category = firstReport.getCategory();
+
+            // Prioritise urgent reports
+            for (Report report : reports) {
+
+                if ("Needs Help".equals(report.getCategory())) {
+
+                    category = "Needs Help";
+                    break;
+                }
+            }
+
+            // Reuse existing marker icons
             BitmapDescriptor icon = markerIcons.get(category);
 
             if (icon == null) {
+
                 icon = MarkerUtils.createMarker(
                         this,
                         category
@@ -753,21 +823,271 @@ public class MainActivity extends AppCompatActivity
                 markerIcons.put(category, icon);
             }
 
+            String title;
+
+            String snippet;
+
+            if (reports.size() == 1) {
+
+                title = category;
+
+                snippet = firstReport.getDescription();
+
+            } else {
+
+                title = reports.size()
+                        + " Reports at This Location";
+
+                snippet = "Tap to view all reports";
+            }
+
             MarkerOptions options = new MarkerOptions()
-                    .position(reportLocation)
-                    .title(category)
-                    .snippet(report.getDescription())
+                    .position(location)
+                    .title(title)
+                    .snippet(snippet)
                     .icon(icon)
                     .anchor(0.5f, 0.96f);
 
             Marker marker = googleMap.addMarker(options);
 
             if (marker != null) {
-                marker.setTag(report);
+
+                marker.setTag(location);
 
                 reportMarkers.add(marker);
             }
         }
+    }
+
+    // Display multiple reports at the same location
+    private void showLocationReports(List<Report> reports) {
+
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        BottomSheetDialog dialog =
+                new BottomSheetDialog(this);
+
+        // Main container
+        LinearLayout container = new LinearLayout(this);
+
+        container.setOrientation(LinearLayout.VERTICAL);
+
+        container.setBackgroundResource(
+                R.drawable.paws_detail_panel
+        );
+
+        container.setPadding(
+                dp(20),
+                dp(12),
+                dp(20),
+                dp(28)
+        );
+
+        // Drag handle
+        View handle = new View(this);
+
+        handle.setBackgroundResource(
+                R.drawable.paws_detail_handle
+        );
+
+        LinearLayout.LayoutParams handleParams =
+                new LinearLayout.LayoutParams(
+                        dp(40),
+                        dp(4)
+                );
+
+        handleParams.gravity =
+                android.view.Gravity.CENTER_HORIZONTAL;
+
+        handleParams.bottomMargin = dp(18);
+
+        container.addView(handle, handleParams);
+
+        // Header
+        LinearLayout header = new LinearLayout(this);
+
+        header.setOrientation(LinearLayout.HORIZONTAL);
+
+        header.setGravity(
+                android.view.Gravity.CENTER_VERTICAL
+        );
+
+        // Title
+        TextView title = new TextView(this);
+
+        title.setText(
+                reports.size() + " Reports at This Location"
+        );
+
+        title.setTextSize(19);
+
+        title.setTextColor(
+                Color.parseColor("#006D6D")
+        );
+
+        title.setTypeface(
+                title.getTypeface(),
+                Typeface.BOLD
+        );
+
+        header.addView(
+                title,
+                new LinearLayout.LayoutParams(
+                        0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        1f
+                )
+        );
+
+        // Close button
+        android.widget.ImageButton closeButton =
+                new android.widget.ImageButton(this);
+
+        closeButton.setImageResource(R.drawable.ic_close);
+
+        closeButton.setColorFilter(
+                Color.parseColor("#006D6D")
+        );
+
+        closeButton.setBackgroundColor(Color.TRANSPARENT);
+
+        closeButton.setContentDescription("Close reports");
+
+        closeButton.setOnClickListener(v -> dialog.dismiss());
+
+        header.addView(
+                closeButton,
+                new LinearLayout.LayoutParams(
+                        dp(48),
+                        dp(48)
+                )
+        );
+
+        container.addView(header);
+
+        // Location information
+        TextView location = new TextView(this);
+
+        location.setText(
+                displayText(reports.get(0).getLocation())
+        );
+
+        location.setTextSize(13);
+
+        location.setTextColor(
+                Color.parseColor("#637573")
+        );
+
+        location.setPadding(
+                0,
+                dp(4),
+                0,
+                dp(16)
+        );
+
+        container.addView(location);
+
+        // Display each report
+        for (Report report : reports) {
+
+            View item = getLayoutInflater().inflate(
+                    R.layout.item_nearby_paws,
+                    container,
+                    false
+            );
+
+            NearbyHolder holder = new NearbyHolder(item);
+
+            String category = report.getCategory();
+
+            holder.category.setText(
+                    displayText(category)
+            );
+
+            styleCategory(
+                    category,
+                    holder.icon,
+                    holder.category
+            );
+
+            holder.description.setText(
+                    displayText(report.getDescription())
+            );
+
+            holder.author.setText(
+                    displayText(report.getUsername())
+                            + "  •  "
+                            + formatDate(report.getCreatedAt())
+            );
+
+            // Location already shown in header
+            holder.place.setVisibility(View.GONE);
+
+            // Display distance
+            Float meters = distances.get(report);
+
+            if (meters != null) {
+
+                holder.distance.setVisibility(View.VISIBLE);
+
+                holder.distance.setText(
+                        meters < 1000
+                                ? Math.round(meters) + " m"
+                                : String.format(
+                                Locale.getDefault(),
+                                "%.1f km",
+                                meters / 1000f
+                        )
+                );
+
+            } else {
+
+                holder.distance.setVisibility(View.GONE);
+            }
+
+            // Open selected report
+            item.setOnClickListener(v -> {
+
+                dialog.dismiss();
+
+                showReportDetails(report);
+            });
+
+            container.addView(item);
+        }
+
+        // Scrollable content
+        ScrollView scrollView = new ScrollView(this);
+
+        scrollView.addView(container);
+
+        dialog.setContentView(scrollView);
+
+        // Rounded bottom sheet
+        dialog.setOnShowListener(d -> {
+
+            View sheet = (View) scrollView.getParent();
+
+            sheet.setBackgroundColor(Color.TRANSPARENT);
+
+            dialog.getBehavior().setState(
+                    BottomSheetBehavior.STATE_EXPANDED
+            );
+        });
+
+        dialog.show();
+    }
+
+    // Convert dp into pixels
+    private int dp(int value) {
+
+        return Math.round(
+                value * getResources()
+                        .getDisplayMetrics()
+                        .density
+        );
     }
 
     // Handle API connection errors
