@@ -668,17 +668,52 @@ public class MainActivity extends AppCompatActivity
 
     // Laravel returns UTC timestamps with optional fractional seconds.
     private static String formatDate(String value) {
-        if (value == null || value.length() < 20 || !value.endsWith("Z")) {
+
+        if (value == null ||
+                value.length() < 20 ||
+                !value.endsWith("Z")) {
+
             return displayText(value);
         }
-        SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
-        utc.setTimeZone(TimeZone.getTimeZone("UTC"));
-        utc.setLenient(false);
+
+        // Read UTC timestamp from Laravel
+        SimpleDateFormat inputFormat =
+                new SimpleDateFormat(
+                        "yyyy-MM-dd'T'HH:mm:ss",
+                        Locale.US
+                );
+
+        inputFormat.setTimeZone(
+                TimeZone.getTimeZone("UTC")
+        );
+
+        inputFormat.setLenient(false);
+
         try {
-            Date date = utc.parse(value.substring(0, 19));
-            return date == null ? value : new SimpleDateFormat(
-                    "dd MMM yyyy, h:mm a", Locale.getDefault()).format(date);
-        } catch (ParseException ignored) {
+
+            Date date = inputFormat.parse(
+                    value.substring(0, 19)
+            );
+
+            if (date == null) {
+                return value;
+            }
+
+            // Convert to Malaysia Time
+            SimpleDateFormat outputFormat =
+                    new SimpleDateFormat(
+                            "dd MMM yyyy, h:mm a",
+                            Locale.US
+                    );
+
+            outputFormat.setTimeZone(
+                    TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+            );
+
+            return outputFormat.format(date) + " (MYT)";
+
+        } catch (ParseException e) {
+
             return value;
         }
     }
