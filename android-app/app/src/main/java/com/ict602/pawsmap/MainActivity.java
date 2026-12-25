@@ -79,9 +79,17 @@ import android.widget.ScrollView;
 
 import java.util.LinkedHashMap;
 
+import android.view.animation.Animation;
+import android.view.animation.LinearInterpolator;
+import android.view.animation.RotateAnimation;
+
 public class MainActivity extends AppCompatActivity
         implements OnMapReadyCallback {
     private GoogleMap googleMap;
+
+    // Refresh button and loading animation
+    private View btnRefresh;
+    private RotateAnimation refreshAnimation;
     // Group reports with identical GPS coordinates
     private final Map<LatLng, List<Report>> groupedReports =
             new LinkedHashMap<>();
@@ -175,10 +183,37 @@ public class MainActivity extends AppCompatActivity
 
 // Initialise empty state
         tvEmptyReports = findViewById(R.id.tvEmptyReports);
+// Initialise refresh button
+        btnRefresh = findViewById(R.id.btnRefresh);
 
-// Refresh reports
-        findViewById(R.id.btnRefresh)
-                .setOnClickListener(v -> loadReports());
+// Initialise loading animation
+        refreshAnimation = new RotateAnimation(
+                0f,
+                360f,
+                Animation.RELATIVE_TO_SELF,
+                0.5f,
+                Animation.RELATIVE_TO_SELF,
+                0.5f
+        );
+
+        refreshAnimation.setDuration(900);
+
+        refreshAnimation.setInterpolator(
+                new LinearInterpolator()
+        );
+
+        refreshAnimation.setRepeatCount(
+                Animation.INFINITE
+        );
+
+// Manual refresh
+        btnRefresh.setOnClickListener(v -> {
+
+            if (reportsCall == null && googleMap != null) {
+
+                loadReports(true);
+            }
+        });
 
         // Open Report Animal Form
         findViewById(R.id.btnReportAnimal).setOnClickListener(v -> {
@@ -558,21 +593,59 @@ public class MainActivity extends AppCompatActivity
         googleMap.setPadding(0, 0, 0, bottomPadding);
     }
 
+    // Start refresh animation
+    private void startRefreshAnimation() {
+
+        if (btnRefresh == null || refreshAnimation == null) {
+            return;
+        }
+
+        btnRefresh.setEnabled(false);
+        btnRefresh.setAlpha(0.7f);
+
+        btnRefresh.startAnimation(refreshAnimation);
+    }
+
+    // Stop refresh animation
+    private void stopRefreshAnimation() {
+
+        if (btnRefresh == null) {
+            return;
+        }
+
+        btnRefresh.clearAnimation();
+        btnRefresh.setAlpha(1f);
+        btnRefresh.setEnabled(true);
+    }
+
     // Retrieve reports from Laravel REST API
+    // Automatic loading
     private void loadReports() {
+
+        loadReports(false);
+    }
+
+    // Retrieve reports from Laravel REST API
+    private void loadReports(boolean manualRefresh) {
+
         if (googleMap == null) {
             return;
         }
 
+        // Cancel previous request if necessary
         if (reportsCall != null) {
             reportsCall.cancel();
         }
 
+        startRefreshAnimation();
+
+        // Show loading message during initial loading
         if (!reportsLoaded) {
+
             tvEmptyReports.setVisibility(View.VISIBLE);
 
             tvEmptyReports.setText(
-                    "Loading reports…"
+                    "Loading reports..."
             );
         }
 
@@ -580,32 +653,55 @@ public class MainActivity extends AppCompatActivity
 
         reportsCall.enqueue(
                 new Callback<ReportListResponse>() {
+
                     @Override
                     public void onResponse(
                             Call<ReportListResponse> call,
                             Response<ReportListResponse> response
                     ) {
+
                         if (call != reportsCall
                                 || isFinishing()
                                 || isDestroyed()) {
+
                             return;
                         }
 
                         reportsCall = null;
 
+                        stopRefreshAnimation();
+
+                        ReportListResponse body = response.body();
+
                         if (response.isSuccessful()
-                                && response.body() != null
-                                && response.body().isSuccess()
-                                && response.body().getData() != null) {
+                                && body != null
+                                && body.isSuccess()
+                                && body.getData() != null) {
+
+                            // Update downloaded reports
                             reportList.clear();
 
                             reportList.addAll(
-                                    response.body().getData()
+                                    body.getData()
                             );
 
                             reportsLoaded = true;
+
+                            // Update report cards and markers
                             renderNearby();
+
+                            // Show feedback for manual refresh only
+                            if (manualRefresh) {
+
+                                Toast.makeText(
+                                        MainActivity.this,
+                                        "Reports refreshed successfully.",
+                                        Toast.LENGTH_SHORT
+                                ).show();
+                            }
+
                         } else {
+
                             showReportLoadingError();
                         }
                     }
@@ -615,18 +711,23 @@ public class MainActivity extends AppCompatActivity
                             Call<ReportListResponse> call,
                             Throwable t
                     ) {
+
                         if (call.isCanceled()
                                 || call != reportsCall
                                 || isFinishing()
                                 || isDestroyed()) {
+
                             return;
                         }
 
                         reportsCall = null;
 
+                        stopRefreshAnimation();
+
                         showReportLoadingError();
                     }
-                });
+                }
+        );
     }
 
     private static void styleCategory(String category, ImageView symbol, TextView heading) {
@@ -1109,12 +1210,18 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     protected void onDestroy() {
+        stopRefreshAnimation();
+
         if (reportsCall != null) {
             reportsCall.cancel();
         }
 
-        if (details != null) details.dismiss();
+        if (details != null) {
+            details.dismiss();
+        }
+
         geocodeWorker.shutdownNow();
+
         super.onDestroy();
     }
     private final String[] categories = {"All categories", "Needs Help", "Feeding Spot", "Up for Adoption"};
