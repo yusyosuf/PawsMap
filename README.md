@@ -1,67 +1,221 @@
-# PawsMap 🐾
+<p align="center">
+  <img src="backend/public/images/pawsmap_logo.png" width="86" alt="PawsMap paw-shaped map pin">
+</p>
 
-Every Paw Matters.
+# PawsMap
 
-## Project Overview
+**Every Paw Matters**
 
-PawsMap is a community-based Android application that
-allows users to report and locate stray animals through
-an interactive map.
+PawsMap helps people in Shah Alam share sightings of stray animals. A reporter can describe an animal and submit their current location from Android. Other users can find the report on a map, and volunteers can review the same record on the web Community Board.
 
-This project is developed as part of the ICT602
-Mobile Technology Group Assignment at UiTM.
+[Local setup](#local-setup) · [Android setup](#android-setup) · [API](#api) · [Testing](#testing) · [Debug APK](#debug-apk) · [Troubleshooting](#troubleshooting)
 
-## Features
+## How PawsMap works
 
-- Interactive Google Maps
-- Real-time user location
-- Crowdsourced animal reporting
-- Category-based map markers
-- Web-based report dashboard
-- REST API integration
+| Category | What to report | Marker |
+| --- | --- | --- |
+| Needs Help | An injured, sick, trapped or very young animal that needs assistance | Red cross |
+| Feeding Spot | A location where volunteers regularly feed stray animals | Amber utensils |
+| Up for Adoption | An animal looking for a home, with a way to contact the person responsible | Purple heart |
 
-## Report Categories
+The Android app gets the user's location with permission and shows nearby reports in order of distance. Selecting a category filters both the map and the list. When several reports share the same coordinates, tapping the marker opens a list of reports at that location. If any of them needs urgent help, the red marker takes priority.
 
-- Needs Help
-- Feeding Spot
-- Up for Adoption
+The Community Board shows totals for each category. Search by reporter, location or description, then narrow the results by category or date. **View Details** shows the full report, coordinates and device information. **View on Google Maps** opens the reported coordinates. Report times are displayed in Malaysia Time (MYT, UTC+8).
 
-## Technology Stack
+## Architecture
 
-### Mobile Application
-- Java
-- XML
-- Android Studio
-- Google Maps SDK
-- Retrofit
+```mermaid
+flowchart LR
+    A[Android app] <-->|JSON over HTTP| B[Laravel REST API]
+    A --> C[Google Maps SDK]
+    B <--> D[(MySQL or MariaDB)]
+    D --> E[Laravel dashboard controller]
+    E --> F[Blade Community Board]
+```
 
-### Backend
-- Laravel 12
-- PHP
-- MySQL
+Both interfaces use the same reports table. The dashboard reads records through Laravel's Report model. The Android app uses Retrofit to access the JSON API.
 
-### Web Dashboard
-- Laravel Blade
-- HTML
-- CSS
-- JavaScript
+| Directory | Contents |
+| --- | --- |
+| [android-app/](android-app/) | Java, XML layouts, Google Maps, fused location, Retrofit and Gson |
+| [backend/](backend/) | Laravel 12, Blade, CSS, JavaScript and PHPUnit |
+| [backend/database/migrations/](backend/database/migrations/) | Database schema, including the reports table |
+| [backend/tests/Feature/](backend/tests/Feature/) | API and dashboard tests |
 
-## Project Structure
+## Local setup
 
-- android-app/ - Android application
-- backend/ - Laravel backend and web dashboard
-- documentation/ - Project documentation
+These instructions use Windows PowerShell. Start MySQL in XAMPP or use a local MySQL or MariaDB server. The Laravel development server runs independently of Apache.
 
-## Developers
+Requirements include Git, Composer, PHP 8.2 or a compatible newer PHP 8.x release, and the PHP extensions required by Composer. Enable PDO MySQL for the application and PDO SQLite for tests. The dashboard serves its CSS and JavaScript from `backend/public`. Internet access supplies the web font, icons and map tiles.
 
-| Member | Module |
-|--------|--------|
-| Member 1 | Mobile UI and Navigation |
-| Member 2 | Google Maps and GPS |
-| Member 3 | Animal Reporting |
-| Member 4 | Backend and REST API |
-| Member 5 | Web Dashboard |
+### 1. Get the code
 
-## Copyright
+For a fresh installation, run these commands from the parent directory where you want the repository. The current development version is on `develop`.
+
+```powershell
+git clone --branch develop https://github.com/yusyosuf/PawsMap.git
+Set-Location PawsMap
+Set-Location backend
+composer install
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+### 2. Configure the database
+
+Run this SQL once in phpMyAdmin or a MySQL client.
+
+```sql
+CREATE DATABASE IF NOT EXISTS pawsmap_db
+    CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Edit the corresponding entries in `backend/.env`. Replace the database account placeholders with your own local credentials. Uncomment the database settings if needed.
+
+```dotenv
+APP_NAME=PawsMap
+APP_ENV=local
+APP_URL=http://127.0.0.1:8000
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=pawsmap_db
+DB_USERNAME=your_local_user
+DB_PASSWORD=your_local_password
+```
+
+For a fresh installation with an empty `APP_KEY`, run `php artisan key:generate` once. Keep the existing application key when updating an installation.
+
+### 3. Start Laravel
+
+From `backend`, run the following and leave the terminal open.
+
+```powershell
+php artisan config:clear
+php artisan migrate
+php artisan serve --host=127.0.0.1 --port=8000
+```
+
+Open the [Community Board](http://127.0.0.1:8000/) and [reports API](http://127.0.0.1:8000/api/reports). An empty list is expected on a new database. Git includes the schema, not the reports from another computer.
+
+## Android setup
+
+1. Open `android-app` in Android Studio. Install Android SDK Platform 37 and Platform Tools. Use the included Gradle wrapper and Android Studio's Gradle JDK. The minimum Android API level is 24.
+2. Start an emulator with Google Play services. The development setup uses a Google Play API 37 image.
+3. In a second PowerShell terminal, start from the repository root and obtain the signing certificate fingerprint.
+
+```powershell
+Set-Location android-app
+.\gradlew.bat signingReport
+```
+
+4. In the team's Google Cloud project, enable Maps SDK for Android. Configure an Android-restricted key for package `com.ict602.pawsmap` and the SHA-1 shown under **Variant: debug**. Restrict the key to **Maps SDK for Android**. A different signing certificate requires its own authorised fingerprint.
+5. Add the following line to `android-app/local.properties`. Preserve the existing `sdk.dir` line and replace the placeholder locally.
+
+```properties
+MAPS_API_KEY=YOUR_RESTRICTED_MAPS_KEY
+```
+
+6. Sync Gradle. Connect the emulator to the Laravel server with ADB. Adjust the SDK path if Android Studio uses a different location.
+
+```powershell
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+& $adb devices
+& $adb reverse tcp:8000 tcp:8000
+& $adb reverse --list
+```
+
+7. Run the **app** configuration in Android Studio. Allow location access while using the app. To simulate a campus visit, set the emulator location to latitude `3.0699` and longitude `101.5037`.
+
+The [Retrofit client](android-app/app/src/main/java/com/ict602/pawsmap/api/ApiClient.java) uses `http://127.0.0.1:8000/api/`. ADB reverse forwards port 8000 on the connected device to port 8000 on the development computer. Repeat the command after reconnecting or restarting the emulator.
+
+## API
+
+| Method | Endpoint | Result |
+| --- | --- | --- |
+| GET | `/api/reports` | 200 with a total and a list of reports |
+| GET | `/api/reports/{id}` | 200 with one report, or 404 if the ID does not exist |
+| POST | `/api/reports` | 201 for a saved report, or 422 for invalid JSON field values |
+
+Send `Accept: application/json` and `Content-Type: application/json` for submissions. All seven fields below are required. The following example is fictional and will create a record if submitted.
+
+```json
+{
+  "username": "Demo Volunteer",
+  "category": "Needs Help",
+  "description": "A kitten is limping near the campus entrance.",
+  "location": "UiTM Shah Alam, Selangor",
+  "latitude": 3.0699,
+  "longitude": 101.5037,
+  "device_info": "Android emulator - demo"
+}
+```
+
+Use one of the three category names exactly as shown above. The API accepts up to 100 characters for the username, 5 to 2,000 for the description, 255 for the location and 500 for device information. Latitude must be between -90 and 90, and longitude between -180 and 180.
+
+The API stores `device_info` but omits it from report JSON responses. The web detail view displays it. Keep the demo local and use fictional reports. Before making the dashboard publicly reachable, restrict access to personal details, device information and precise locations.
+
+## Testing
+
+Run the following from `backend`. Confirm that PHP lists `pdo_sqlite` and that `phpunit.xml` sets the test connection to `sqlite` and the database to `:memory:`.
+
+```powershell
+php -m | Select-String "pdo_sqlite"
+php artisan config:clear
+php artisan test
+```
+
+The recorded development run passed **14 tests with 81 assertions**, including the default unit test. Feature tests cover API retrieval, valid submissions, field validation, missing records, device information in API responses, and populated and empty dashboards. The feature tests include a guard that checks the test environment and database before refreshing it.
+
+### End-to-end demo
+
+1. Open the Community Board and note the report count.
+2. On Android, choose **Report an Animal**, complete the form, wait for location detection and submit once.
+3. Select **All categories**. Find the new report in Nearby Reports and tap its marker. Where reports overlap, select the matching entry.
+4. Refresh the Community Board. Confirm the total increases by one. Compare the reporter, category, description, coordinates and MYT timestamp. Check the device information and open the map link.
+5. Stop Laravel and tap refresh on Android. Confirm that the app reports the failure and keeps the previously loaded reports. Restart Laravel and refresh again to check recovery.
+
+## Debug APK
+
+From `android-app`, after configuring the Maps key, run the following.
+
+```powershell
+.\gradlew.bat :app:assembleDebug
+Get-ChildItem .\app\build\outputs\apk\debug\*.apk
+```
+
+The expected output is `android-app/app/build/outputs/apk/debug/app-debug.apk`. Submit the APK separately through the course platform. The APK still needs access to the Laravel server. For a demonstration on a different computer, run the backend there and configure ADB reverse for the connected device. For a standalone deployment, configure a reachable HTTPS API endpoint and rebuild the app.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| SQLSTATE 2002 or connection refused | Start MySQL, check port 3306 and verify the local database settings. Run `php artisan config:clear` after edits. |
+| Browser works but Android cannot load reports | Check `adb devices`, repeat the port reversal and confirm Laravel is listening on port 8000. |
+| Blank map | Check internet access, Google Play services, the Maps key, package name and signing SHA-1. Sync and rebuild after changing the key. |
+| Location shows another country | Set a simulated location in the emulator's location controls and allow location access. |
+| No reports visible | Clear category, date and search filters. Confirm the API returns records from the expected database. |
+
+Keep `backend/.env`, `android-app/local.properties`, signing keys and passwords out of Git. Remove personal identifiers and secrets from screenshots before sharing them.
+
+<!-- Add screenshots after the image files are committed. Remove this comment block's delimiters to publish the gallery.
+
+## Screenshots
+
+| Android map | Report details | Category filter |
+| --- | --- | --- |
+| ![Nearby reports](documentation/screenshots/android/home-map.png) | ![Report details](documentation/screenshots/android/report-details.png) | ![Filter](documentation/screenshots/android/filter-reports.png) |
+
+![PawsMap Community Board](documentation/screenshots/web/dashboard.png)
+
+-->
+
+## Development team
+
+**Universiti Teknologi MARA (UiTM)** · ICT602 Mobile Technology · CDCS240 · Group CDCS240 5B
+
+- Ahmad Zarul Syafiq bin Mohamad Zaki
+- Muhammad Arif Rusyaidi bin Roslan
+- Muhammad Syakirin bin Ambran
+- Muhammad Yus Hafizi bin Yosuf
 
 Copyright © 2026 PawsMap Team.
