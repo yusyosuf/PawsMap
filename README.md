@@ -164,7 +164,7 @@ php artisan config:clear
 php artisan test
 ```
 
-The recorded development run passed **14 tests with 81 assertions**, including the default unit test. Feature tests cover API retrieval, valid submissions, field validation, missing records, device information in API responses, and populated and empty dashboards. The feature tests include a guard that checks the test environment and database before refreshing it.
+The recorded development run passed **19 tests with 92 assertions** in 1.93 seconds, including the default unit test. Feature tests cover API retrieval, valid submissions, field validation, missing records, device information in API responses, and populated and empty dashboards. Dashboard filter tests additionally cover username search, location search, category filtering, Malaysia Time (MYT) date boundaries, and unknown search terms. The feature tests include a guard that checks the test environment and database before refreshing it.
 
 ### End-to-end demo
 
