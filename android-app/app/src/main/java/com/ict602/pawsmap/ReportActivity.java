@@ -47,6 +47,11 @@ import retrofit2.Callback;
 import retrofit2.Response;
 import android.util.Log;
 
+import android.content.Intent;
+import android.graphics.Color;
+import android.content.res.ColorStateList;
+import androidx.annotation.NonNull;
+
 public class ReportActivity extends AppCompatActivity {
 
     // Form components
@@ -61,6 +66,14 @@ public class ReportActivity extends AppCompatActivity {
 
     private ImageButton btnRefreshLocation;
     private MaterialButton btnSubmitReport;
+
+    // Location selection components
+    private MaterialButton btnCurrentLocation;
+    private MaterialButton btnChooseLocation;
+    private TextView tvLocationNote;
+
+    // Track manually selected location
+    private boolean isManualLocation = false;
 
     // Location services
     private FusedLocationProviderClient locationClient;
@@ -80,18 +93,73 @@ public class ReportActivity extends AppCompatActivity {
 
     private int locationRequestId = 0;
 
+    private final ActivityResultLauncher<Intent> locationPickerLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        Intent data = result.getData();
+                        if (result.getResultCode() != RESULT_OK || data == null) {
+                            return;
+                        }
+                        if (setManualLocation(
+                                data.getDoubleExtra(LocationPickerActivity.EXTRA_LATITUDE, Double.NaN),
+                                data.getDoubleExtra(LocationPickerActivity.EXTRA_LONGITUDE, Double.NaN),
+                                data.getStringExtra(LocationPickerActivity.EXTRA_ADDRESS))) {
+                            Toast.makeText(this, "Location updated successfully.",
+                                    Toast.LENGTH_SHORT).show();
+                        } else {
+                            Toast.makeText(this, "Invalid selected location.",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    });
+
+    private static boolean validCoordinates(double lat, double lng) {
+        return Double.isFinite(lat) && Double.isFinite(lng)
+                && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+    }
+
+    private boolean setManualLocation(double lat, double lng, String address) {
+        if (!validCoordinates(lat, lng)) {
+            return false;
+        }
+
+        // Ignore any GPS or address lookup still running for the old point.
+        int requestId = ++locationRequestId;
+        if (locationToken != null) {
+            locationToken.cancel();
+            locationToken = null;
+        }
+        isManualLocation = true;
+        latitude = lat;
+        longitude = lng;
+        String coordinates = String.format(Locale.US, "%.6f, %.6f", lat, lng);
+        String label = address == null ? "" : address.trim();
+        locationName = label.isEmpty() || label.length() > 255 ? coordinates : label;
+        tvReportLocation.setText(locationName);
+        tvCoordinates.setText(coordinates);
+        updateLocationButtons();
+        if (locationName.equals(coordinates)) {
+            getLocationName(lat, lng, requestId);
+        }
+        return true;
+    }
+
     // Location permission request
     private final ActivityResultLauncher<String[]> permissionLauncher =
             registerForActivityResult(
                     new ActivityResultContracts.RequestMultiplePermissions(),
                     result -> {
 
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
                         if (hasLocationPermission()) {
                             getCurrentLocation();
+                        } else if (isManualLocation) {
+                            Toast.makeText(this, "Permission denied. Keeping your map location.",
+                                    Toast.LENGTH_SHORT).show();
                         } else {
-                            showLocationError(
-                                    "Location permission denied"
-                            );
+                            showLocationError("Permission denied. Choose a location on the map.");
                         }
                     }
             );
@@ -143,8 +211,38 @@ public class ReportActivity extends AppCompatActivity {
 
         // Refresh GPS location
         btnRefreshLocation.setOnClickListener(
-                v -> checkLocationPermission()
+                v -> useCurrentLocation()
         );
+
+// Use current GPS location
+        btnCurrentLocation.setOnClickListener(
+                v -> useCurrentLocation()
+        );
+
+// Open location picker
+        btnChooseLocation.setOnClickListener(v -> {
+
+            Intent intent = new Intent(
+                    ReportActivity.this,
+                    LocationPickerActivity.class
+            );
+
+            // Send existing location to the map
+            if (latitude != null && longitude != null) {
+
+                intent.putExtra(
+                        LocationPickerActivity.EXTRA_LATITUDE,
+                        latitude.doubleValue()
+                );
+
+                intent.putExtra(
+                        LocationPickerActivity.EXTRA_LONGITUDE,
+                        longitude.doubleValue()
+                );
+            }
+
+            locationPickerLauncher.launch(intent);
+        });
 
         // Category selection
         rgCategory.setOnCheckedChangeListener((group, checkedId) -> {
@@ -164,8 +262,16 @@ public class ReportActivity extends AppCompatActivity {
 
         });
 
-        // Automatically retrieve location
-        checkLocationPermission();
+        boolean restoredPin = savedInstanceState != null
+                && savedInstanceState.getBoolean("manualLocation", false)
+                && setManualLocation(
+                savedInstanceState.getDouble("reportLatitude", Double.NaN),
+                savedInstanceState.getDouble("reportLongitude", Double.NaN),
+                savedInstanceState.getString("reportAddress"));
+        if (!restoredPin) {
+            updateLocationButtons();
+            checkLocationPermission();
+        }
     }
 
     // Initialise form components
@@ -188,8 +294,88 @@ public class ReportActivity extends AppCompatActivity {
 
         btnSubmitReport =
                 findViewById(R.id.btnSubmitReport);
+
+        btnCurrentLocation =
+                findViewById(R.id.btnCurrentLocation);
+
+        btnChooseLocation =
+                findViewById(R.id.btnChooseLocation);
+
+        tvLocationNote =
+                findViewById(R.id.tvLocationNote);
     }
 
+    // Switch back to current GPS location
+    private void useCurrentLocation() {
+        // Keep the selected pin until location permission is granted.
+        checkLocationPermission();
+    }
+
+    // Update location button appearance
+    private void updateLocationButtons() {
+
+        int teal = Color.parseColor("#006D6D");
+
+        int white = Color.parseColor("#FFFFFF");
+
+        // Current Location button
+        btnCurrentLocation.setBackgroundTintList(
+                ColorStateList.valueOf(
+                        isManualLocation ? white : teal
+                )
+        );
+
+        btnCurrentLocation.setTextColor(
+                isManualLocation ? teal : white
+        );
+
+        btnCurrentLocation.setIconTint(
+                ColorStateList.valueOf(
+                        isManualLocation ? teal : white
+                )
+        );
+
+        btnCurrentLocation.setStrokeColor(
+                ColorStateList.valueOf(teal)
+        );
+
+        btnCurrentLocation.setStrokeWidth(
+                Math.round(
+                        getResources().getDisplayMetrics().density
+                )
+        );
+
+        // Choose on Map button
+        btnChooseLocation.setBackgroundTintList(
+                ColorStateList.valueOf(
+                        isManualLocation ? teal : white
+                )
+        );
+
+        btnChooseLocation.setTextColor(
+                isManualLocation ? white : teal
+        );
+
+        btnChooseLocation.setIconTint(
+                ColorStateList.valueOf(
+                        isManualLocation ? white : teal
+                )
+        );
+
+        // Update location note
+        if (isManualLocation) {
+
+            tvLocationNote.setText(
+                    "Your selected map location will be used for this report."
+            );
+
+        } else {
+
+            tvLocationNote.setText(
+                    "Your current location will be used for this report."
+            );
+        }
+    }
     // Check device location permission
     private boolean hasLocationPermission() {
 
@@ -235,6 +421,8 @@ public class ReportActivity extends AppCompatActivity {
             locationToken.cancel();
         }
 
+        isManualLocation = false;
+        updateLocationButtons();
         locationToken = new CancellationTokenSource();
 
         final int requestId = ++locationRequestId;
@@ -538,15 +726,16 @@ public class ReportActivity extends AppCompatActivity {
             isValid = false;
         }
 
-        // Validate GPS location
-        if (!hasLocationPermission()
-                || latitude == null
-                || longitude == null
-                || locationName == null) {
+        // A point selected on the map does not require device location access.
+        if ((!isManualLocation && !hasLocationPermission())
+                || latitude == null || longitude == null
+                || !validCoordinates(latitude, longitude)
+                || locationName == null || locationName.trim().isEmpty()
+                || locationName.length() > 255) {
 
             Toast.makeText(
                     this,
-                    "Please enable location and refresh your GPS.",
+                    "Use your current location or choose a location on the map.",
                     Toast.LENGTH_LONG
             ).show();
 
@@ -585,6 +774,8 @@ public class ReportActivity extends AppCompatActivity {
         // Prevent duplicate submission
         btnSubmitReport.setEnabled(false);
         btnRefreshLocation.setEnabled(false);
+        btnCurrentLocation.setEnabled(false);
+        btnChooseLocation.setEnabled(false);
         btnSubmitReport.setText(R.string.submitting);
 
         // Send HTTP POST request
@@ -657,8 +848,7 @@ public class ReportActivity extends AppCompatActivity {
 
                 Toast.makeText(
                         ReportActivity.this,
-                        "Error: " + t.getClass().getSimpleName()
-                                + "\n" + t.getMessage(),
+                        "Unable to confirm submission. Check your connection and report list before retrying.",
                         Toast.LENGTH_LONG
                 ).show();
             }
@@ -672,8 +862,21 @@ public class ReportActivity extends AppCompatActivity {
 
         btnSubmitReport.setEnabled(true);
         btnRefreshLocation.setEnabled(true);
+        btnCurrentLocation.setEnabled(true);
+        btnChooseLocation.setEnabled(true);
 
         btnSubmitReport.setText(R.string.submit_report);
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (isManualLocation && latitude != null && longitude != null) {
+            outState.putBoolean("manualLocation", true);
+            outState.putDouble("reportLatitude", latitude);
+            outState.putDouble("reportLongitude", longitude);
+            outState.putString("reportAddress", locationName);
+        }
     }
 
     @Override
