@@ -62,4 +62,7 @@
     <string name="back">Go back</string>
     <string name="submitting">Submitting report…</string>
 
+    <string name="refresh_ok">Reports refreshed successfully.</string>
+    <string name="refresh_failed">Unable to refresh reports. Check your connection.</string>
+
 </resources>

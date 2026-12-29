@@ -695,7 +695,7 @@ public class MainActivity extends AppCompatActivity
 
                                 Toast.makeText(
                                         MainActivity.this,
-                                        "Reports refreshed successfully.",
+                                        R.string.refresh_ok,
                                         Toast.LENGTH_SHORT
                                 ).show();
                             }
@@ -1203,7 +1203,7 @@ public class MainActivity extends AppCompatActivity
 
         Toast.makeText(
                 this,
-                "Unable to refresh reports. Check your connection.",
+                R.string.refresh_failed,
                 Toast.LENGTH_LONG
         ).show();
     }
