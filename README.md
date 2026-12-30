@@ -6,9 +6,9 @@
 
 **Every Paw Matters**
 
-PawsMap helps people in Shah Alam share sightings of stray animals. A reporter can describe an animal and submit their current location from Android. Other users can find the report on a map, and volunteers can review the same record on the web Community Board.
+PawsMap helps people in Shah Alam share sightings of stray animals. A reporter can describe an animal and share its location using GPS or a pin selected on the map. Other users can find the report on a map, and volunteers can review the same record on the web Community Board.
 
-[Local setup](#local-setup) · [Android setup](#android-setup) · [API](#api) · [Testing](#testing) · [Debug APK](#debug-apk) · [Troubleshooting](#troubleshooting)
+[Screenshots](#screenshots) · [Local setup](#local-setup) · [Android setup](#android-setup) · [API](#api) · [Testing](#testing) · [Debug APK](#debug-apk) · [Troubleshooting](#troubleshooting) · [Team](#development-team)
 
 ## How PawsMap works
 
@@ -21,6 +21,32 @@ PawsMap helps people in Shah Alam share sightings of stray animals. A reporter c
 The Android app gets the user's location with permission and shows nearby reports in order of distance. Selecting a category filters both the map and the list. When several reports share the same coordinates, tapping the marker opens a list of reports at that location. If any of them needs urgent help, the red marker takes priority.
 
 The Community Board shows totals for each category. Search by reporter, location or description, then narrow the results by category or date. **View Details** shows the full report, coordinates and device information. **View on Google Maps** opens the reported coordinates. Report times are displayed in Malaysia Time (MYT, UTC+8).
+
+### Report an animal
+
+1. Tap **Report an Animal**, enter a name, choose a category and describe what you saw. For adoption reports, include a contact person who has agreed to be listed.
+2. Use **Current Location** if you are still with the animal. If you have moved away, tap **Choose on Map**, tap the sighting location or drag the pin, then select **Confirm Location**.
+3. Check the address and coordinates before tapping **Submit Report**. If the address lookup fails, the coordinates identify the selected point. The app supplies device information automatically.
+4. Open **Nearby Reports** to check the report. If a category filter hides it, select **All categories**.
+
+## Screenshots
+
+### Android
+
+| Map and nearby reports | Report details | Category filter |
+| --- | --- | --- |
+| ![Map with nearby animal reports](documentation/screenshots/android/home-map.png) | ![Details of a selected report](documentation/screenshots/android/report-details.png) | ![Report categories and counts](documentation/screenshots/android/filter-reports.png) |
+
+### Community Board
+
+![Desktop dashboard with category totals, search filters and report cards](documentation/screenshots/web/dashboard.png)
+
+<details>
+<summary>View the mobile dashboard</summary>
+
+<img src="documentation/screenshots/web/mobile-view.png" alt="Community Board on a narrow screen" width="340">
+
+</details>
 
 ## Architecture
 
@@ -95,7 +121,7 @@ php artisan migrate
 php artisan serve --host=127.0.0.1 --port=8000
 ```
 
-Open the [Community Board](http://127.0.0.1:8000/) and [reports API](http://127.0.0.1:8000/api/reports). An empty list is expected on a new database. Git includes the schema, not the reports from another computer.
+Open the [Community Board](http://127.0.0.1:8000/) and [reports API](http://127.0.0.1:8000/api/reports). An empty list is expected on a new database. The migrations create the schema. Each installation starts with its own report data.
 
 ## Android setup
 
@@ -164,15 +190,16 @@ php artisan config:clear
 php artisan test
 ```
 
-The recorded development run passed **19 tests with 92 assertions** in 1.93 seconds, including the default unit test. Feature tests cover API retrieval, valid submissions, field validation, missing records, device information in API responses, and populated and empty dashboards. Dashboard filter tests additionally cover username search, location search, category filtering, Malaysia Time (MYT) date boundaries, and unknown search terms. The feature tests include a guard that checks the test environment and database before refreshing it.
+The last recorded Laravel run passed **19 tests with 92 assertions**, including the default unit test. Android behaviour is checked separately in the demo below. Feature tests cover API retrieval, valid submissions, field validation, missing records, device information in API responses, and populated and empty dashboards. Dashboard filter tests additionally cover username search, location search, category filtering, Malaysia Time (MYT) date boundaries, and unknown search terms. The dashboard filter suite checks for an in-memory SQLite test connection before refreshing the database.
 
 ### End-to-end demo
 
 1. Open the Community Board and note the report count.
-2. On Android, choose **Report an Animal**, complete the form, wait for location detection and submit once.
+2. On Android, open **Report an Animal**. Try submitting an empty form to check validation. Fill in a fictional report. Confirm the GPS position, select a different pin with **Choose on Map** and verify that **Current Location** restores the GPS position. Select the other pin again, confirm it and submit once.
 3. Select **All categories**. Find the new report in Nearby Reports and tap its marker. Where reports overlap, select the matching entry.
-4. Refresh the Community Board. Confirm the total increases by one. Compare the reporter, category, description, coordinates and MYT timestamp. Check the device information and open the map link.
-5. Stop Laravel and tap refresh on Android. Confirm that the app reports the failure and keeps the previously loaded reports. Restart Laravel and refresh again to check recovery.
+4. Refresh the Community Board. Confirm the total increases by one. Compare the reporter, category, description and MYT timestamp. Check that the coordinates match the selected pin even though the device stayed at its original position. Check the device information and open the map link.
+5. Search by reporter and test the category and date filters. Reset the filters and check the report details on a narrow screen.
+6. Stop Laravel and tap refresh on Android. Confirm that the app reports the failure and keeps the previously loaded reports. Restart Laravel and refresh again to check recovery.
 
 ## Debug APK
 
@@ -197,25 +224,15 @@ The expected output is `android-app/app/build/outputs/apk/debug/app-debug.apk`. 
 
 Keep `backend/.env`, `android-app/local.properties`, signing keys and passwords out of Git. Remove personal identifiers and secrets from screenshots before sharing them.
 
-<!-- Add screenshots after the image files are committed. Remove this comment block's delimiters to publish the gallery.
-
-## Screenshots
-
-| Android map | Report details | Category filter |
-| --- | --- | --- |
-| ![Nearby reports](documentation/screenshots/android/home-map.png) | ![Report details](documentation/screenshots/android/report-details.png) | ![Filter](documentation/screenshots/android/filter-reports.png) |
-
-![PawsMap Community Board](documentation/screenshots/web/dashboard.png)
-
--->
-
 ## Development team
 
 **Universiti Teknologi MARA (UiTM)** · ICT602 Mobile Technology · CDCS240 · Group CDCS240 5B
 
-- Ahmad Zarul Syafiq bin Mohamad Zaki
-- Muhammad Arif Rusyaidi bin Roslan
-- Muhammad Syakirin bin Ambran
-- Muhammad Yus Hafizi bin Yosuf
+| Member | Contributions |
+| --- | --- |
+| Ahmad Zarul Syafiq bin Mohamad Zaki | Responsive dashboard controls and web screenshots |
+| Muhammad Arif Rusyaidi bin Roslan | Dashboard search, category and MYT date boundary tests, test documentation |
+| Muhammad Syakirin bin Ambran | Android refresh messages in string resources and Android screenshots |
+| Muhammad Yus Hafizi bin Yosuf | Android map and reporting flow, Laravel API, database, dashboard and integration testing |
 
 Copyright © 2026 PawsMap Team.
